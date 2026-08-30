@@ -1,0 +1,150 @@
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+generator client { provider = "prisma-client-js" }
+
+enum RoomVisibility { PRIVATE PUBLIC }
+enum RoomRole { OWNER MODERATOR MEMBER }
+enum FriendStatus { PENDING ACCEPTED REJECTED }
+
+enum NotificationType { FRIEND_REQUEST FRIEND_ACCEPTED ROOM_INVITE FRIEND_ROOM MENTION SYSTEM }
+
+model User {
+  id              String            @id @default(cuid())
+  username        String            @unique
+  passwordHash    String
+  avatar          String
+  status          String            @default("offline")
+  lastSeen        DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  roomsOwned      Room[]            @relation("RoomOwner")
+  memberships     RoomMember[]
+  messages        ChatMessage[]
+  videos          Video[]           @relation("VideoAdder")
+  reactions       Reaction[]
+  notifications   Notification[]
+  sentRequests    FriendRequest[]   @relation("Sender")
+  receivedRequests FriendRequest[]  @relation("Receiver")
+  friendsA        Friendship[]      @relation("UserA")
+  friendsB        Friendship[]      @relation("UserB")
+  invitesSent     RoomInvite[]      @relation("Inviter")
+  invitesReceived RoomInvite[]      @relation("Invitee")
+}
+
+model FriendRequest {
+  id          String       @id @default(cuid())
+  senderId    String
+  receiverId  String
+  status      FriendStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  sender      User         @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver    User         @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  @@index([receiverId, status])
+}
+
+model Friendship {
+  id        String   @id @default(cuid())
+  userId    String
+  friendId  String
+  createdAt DateTime @default(now())
+  user      User     @relation("UserA", fields: [userId], references: [id], onDelete: Cascade)
+  friend    User     @relation("UserB", fields: [friendId], references: [id], onDelete: Cascade)
+  @@unique([userId, friendId])
+}
+
+model Room {
+  id          String       @id @default(cuid())
+  name        String
+  code        String       @unique
+  passwordHash String?
+  visibility  RoomVisibility @default(PRIVATE)
+  ownerId     String
+  settings    Json
+  currentVideoId String?
+  currentTime Float         @default(0)
+  isPlaying   Boolean       @default(false)
+  playbackRate Float        @default(1)
+  lastUpdated DateTime     @default(now())
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  owner       User         @relation("RoomOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members     RoomMember[]
+  videos      Video[]
+  messages    ChatMessage[]
+  invites     RoomInvite[]
+  @@index([ownerId])
+}
+
+model RoomMember {
+  id       String   @id @default(cuid())
+  roomId   String
+  userId   String
+  role     RoomRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+  muted    Boolean  @default(false)
+  room     Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([roomId, userId])
+}
+
+model Video {
+  id        String   @id @default(cuid())
+  roomId    String
+  url       String
+  provider  String
+  title     String?
+  thumbnail String?
+  duration  Float?
+  addedBy   String
+  createdAt DateTime @default(now())
+  position  Int      @default(0)
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  adder     User     @relation("VideoAdder", fields: [addedBy], references: [id], onDelete: Cascade)
+  @@index([roomId, position])
+}
+
+model ChatMessage {
+  id        String     @id @default(cuid())
+  roomId    String
+  userId    String
+  message   String
+  timestamp Float?
+  replyToId String?
+  createdAt DateTime   @default(now())
+  room      Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reactions Reaction[]
+  @@index([roomId, createdAt])
+}
+
+model Reaction {
+  id        String      @id @default(cuid())
+  messageId String
+  userId    String
+  reaction  String
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([messageId, userId, reaction])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  data      Json
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, read, createdAt])
+}
+
+model RoomInvite {
+  id        String   @id @default(cuid())
+  roomId    String
+  inviterId String
+  inviteeId String
+  createdAt DateTime @default(now())
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  inviter   User     @relation("Inviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee   User     @relation("Invitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  @@unique([roomId, inviteeId])
+}

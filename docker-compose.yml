@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: watchwpddy
+      POSTGRES_PASSWORD: watchwpddy
+      POSTGRES_DB: watchwpddy
+    ports:
+      - "5432:5432"
+    volumes:
+      - watchwpddy_pg:/var/lib/postgresql/data
+volumes:
+  watchwpddy_pg:
